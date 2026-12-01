@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1142913 HW06 井字棋</title>
+<style>
+:root{
+  --bg:#12302e; --panel:#0e2625; --chalk:#f1efe6; --dim:#8fa9a3;
+  --x:#f4c95d; --o:#7fd1c7; --lose:#ef8a7a; --line:rgba(241,239,230,.55);
+}
+*{box-sizing:border-box}
+body{
+  margin:0; min-height:100vh; display:grid; place-items:center; padding:20px;
+  background:radial-gradient(ellipse at 50% 30%,#1a413e,var(--bg) 70%);
+  color:var(--chalk); font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+}
+main{width:min(420px,100%); text-align:center}
+h1{font-size:1.6rem; margin:0 0 4px; letter-spacing:.04em}
+.sub{color:var(--dim); font-size:.9rem; margin:0 0 18px}
+.score{display:flex; gap:10px; margin-bottom:16px}
+.score div{flex:1; background:var(--panel); border-radius:10px; padding:8px 4px; font-size:.85rem; color:var(--dim)}
+.score b{display:block; font-size:1.5rem; color:var(--chalk)}
+.score .you b{color:var(--x)} .score .cpu b{color:var(--o)}
+#status{min-height:1.8em; font-size:1.1rem; margin-bottom:12px}
+#status.think::after{content:"…"; animation:blink 1s steps(3) infinite}
+@keyframes blink{50%{opacity:.2}}
+.board{position:relative; width:100%; aspect-ratio:1; background:var(--panel); border-radius:14px; padding:10px}
+.grid{display:grid; grid-template:repeat(3,1fr)/repeat(3,1fr); width:100%; height:100%; gap:4px; background:var(--line); border-radius:6px; overflow:hidden}
+.cell{border:0; background:var(--panel); padding:12px; cursor:pointer; transition:background .2s}
+.cell:hover:not(:disabled){background:#17403d}
+.cell:focus-visible{outline:3px solid var(--x); outline-offset:-3px}
+.cell:disabled{cursor:default}
+.cell svg{width:100%; height:100%; overflow:visible}
+.mark{fill:none; stroke-width:9; stroke-linecap:round; stroke-dasharray:1; stroke-dashoffset:1; animation:draw .35s ease-out forwards}
+.mark.x{stroke:var(--x)} .mark.o{stroke:var(--o)}
+.mark.x:nth-child(2){animation-delay:.18s}
+.cell.dim .mark{opacity:.25; transition:opacity .4s}
+.cell.win{animation:pop .5s ease}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes pop{40%{transform:scale(1.12)}}
+#winline{position:absolute; inset:10px; width:calc(100% - 20px); height:calc(100% - 20px); pointer-events:none}
+#winline line{stroke-width:7; stroke-linecap:round; stroke-dasharray:1; stroke-dashoffset:1; animation:draw .5s .2s ease-out forwards}
+button.reset{margin-top:18px; padding:10px 28px; font:inherit; color:var(--bg); background:var(--chalk); border:0; border-radius:999px; cursor:pointer; transition:transform .15s}
+button.reset:hover{transform:scale(1.05)} button.reset:focus-visible{outline:3px solid var(--x); outline-offset:3px}
+.opts{margin-top:14px; font-size:.85rem; color:var(--dim)}
+.opts label{cursor:pointer}
+#rps{position:absolute; inset:0; z-index:2; border-radius:14px; background:rgba(14,38,37,.96); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:16px}
+#rps[hidden]{display:none}
+#rps p{margin:0; font-size:1.05rem}
+.picks{display:flex; gap:12px}
+.picks button{font-size:2.4rem; width:76px; height:76px; border-radius:50%; border:2px solid var(--line); background:var(--bg); cursor:pointer; transition:transform .15s, border-color .15s}
+.picks button:hover:not(:disabled){transform:translateY(-4px) scale(1.06); border-color:var(--x)}
+.picks button:focus-visible{outline:3px solid var(--x); outline-offset:3px}
+.picks button:disabled{cursor:default; opacity:.5}
+.versus{display:flex; align-items:center; gap:18px; font-size:3.2rem; min-height:4rem}
+.versus span{display:inline-block; animation:shake .5s ease-out}
+.versus small{font-size:.9rem; color:var(--dim)}
+@keyframes shake{0%{transform:translateY(-30px) rotate(-25deg);opacity:0}60%{transform:translateY(6px) rotate(8deg)}100%{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-delay:0s!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1>1142913 HW06 井字棋</h1>
+  <p class="sub">你執 X、電腦執 O，每局先猜拳，贏的先下。</p>
+  <div class="score">
+    <div class="you">你 (X)<b id="sw">0</b></div>
+    <div>平手<b id="sd">0</b></div>
+    <div class="cpu">電腦 (O)<b id="sl">0</b></div>
+  </div>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div class="board">
+    <div class="grid" id="grid"></div>
+    <svg id="winline" viewBox="0 0 300 300"></svg>
+    <div id="rps">
+      <p id="rpsMsg">猜拳決定先手，贏的執 X 先下</p>
+      <div class="versus" id="versus"></div>
+      <div class="picks" id="picks"></div>
+    </div>
+  </div>
+  <button class="reset" id="reset">重新開始</button>
+</main>
+
+<script>
+const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const HUMAN='X', CPU='O';
+let board, over, humanFirst=true, round=0;
+const score={w:0,d:0,l:0};
+const $=id=>document.getElementById(id);
+const grid=$('grid'), statusEl=$('status'), winSvg=$('winline');
+const cells=[...Array(9)].map((_,i)=>{
+  const b=document.createElement('button');
+  b.className='cell'; b.setAttribute('aria-label','第'+(i+1)+'格');
+  b.onclick=()=>humanMove(i);
+  grid.appendChild(b); return b;
+});
+
+function winner(b){
+  for(const l of LINES){const [a,c,d]=l; if(b[a]&&b[a]===b[c]&&b[a]===b[d]) return {p:b[a],line:l};}
+  return null;
+}
+// Minimax：電腦(O)取最大、玩家(X)取最小；加入深度讓電腦傾向「最快獲勝、最慢落敗」
+function minimax(b,turn,depth){
+  const w=winner(b);
+  if(w) return w.p===CPU ? 10-depth : depth-10;
+  if(b.every(Boolean)) return 0;
+  let best = turn===CPU ? -Infinity : Infinity;
+  for(let i=0;i<9;i++){
+    if(b[i]) continue;
+    b[i]=turn;
+    const s=minimax(b,turn===CPU?HUMAN:CPU,depth+1);
+    b[i]=null;
+    best = turn===CPU ? Math.max(best,s) : Math.min(best,s);
+  }
+  return best;
+}
+function bestMove(b){
+  let best=-Infinity, moves=[];
+  for(let i=0;i<9;i++){
+    if(b[i]) continue;
+    b[i]=CPU; const s=minimax(b,HUMAN,1); b[i]=null;
+    if(s>best){best=s; moves=[i];} else if(s===best) moves.push(i);
+  }
+  return moves[Math.floor(Math.random()*moves.length)]; // 同分隨機，讓每局不同
+}
+
+function markSvg(p){
+  return p==='X'
+    ? '<svg viewBox="0 0 100 100"><path class="mark x" pathLength="1" d="M18 18L82 82"/><path class="mark x" pathLength="1" d="M82 18L18 82"/></svg>'
+    : '<svg viewBox="0 0 100 100"><circle class="mark o" pathLength="1" cx="50" cy="50" r="33" transform="rotate(-90 50 50)"/></svg>';
+}
+function place(i,p){
+  board[i]=p; cells[i].innerHTML=markSvg(p); cells[i].disabled=true;
+}
+function setStatus(t,cls=''){statusEl.textContent=t; statusEl.className=cls;}
+
+let timer;
+const RPS=[{e:'✊',n:'石頭'},{e:'✌️',n:'剪刀'},{e:'✋',n:'布'}];
+const rps=$('rps'), picks=$('picks'), versus=$('versus'), rpsMsg=$('rpsMsg');
+RPS.forEach((r,i)=>{
+  const b=document.createElement('button');
+  b.textContent=r.e; b.setAttribute('aria-label',r.n); b.onclick=()=>rpsPlay(i);
+  picks.appendChild(b);
+});
+function rpsPlay(me){
+  const cpu=Math.floor(Math.random()*3);
+  const res=(cpu-me+3)%3; // 0 平手, 1 你贏(石頭>剪刀>布>石頭), 2 電腦贏
+  const win = res===1;
+  [...picks.children].forEach(b=>b.disabled=true);
+  versus.innerHTML=`<span>${RPS[me].e}</span><small>vs</small><span>${RPS[cpu].e}</span>`;
+  if(res===0){
+    rpsMsg.textContent='平手，再猜一次！';
+    timer=setTimeout(()=>{versus.innerHTML=''; rpsMsg.textContent='再猜一次，贏的人先下'; [...picks.children].forEach(b=>b.disabled=false);},1200);
+    return;
+  }
+  rpsMsg.textContent = win ? '你贏了，你先下（X）！' : '電腦贏了，電腦先下（O）';
+  timer=setTimeout(()=>startPlay(win),1400);
+}
+function startPlay(first){
+  rps.hidden=true; humanFirst=first;
+  lockAll(false);
+  if(first) setStatus('輪到你了（X）');
+  else { setStatus('電腦思考中','think'); lockAll(true); timer=setTimeout(cpuMove,600); }
+}
+function newGame(){
+  clearTimeout(timer);
+  board=Array(9).fill(null); over=false; winSvg.innerHTML='';
+  cells.forEach(c=>{c.innerHTML=''; c.disabled=true; c.className='cell';});
+  versus.innerHTML=''; rpsMsg.textContent='猜拳決定先手，贏的先下';
+  [...picks.children].forEach(b=>b.disabled=false);
+  rps.hidden=false; setStatus('');
+}
+function lockAll(v){cells.forEach((c,i)=>{ if(!board[i]) c.disabled=v; });}
+
+function humanMove(i){
+  if(over||board[i]) return;
+  place(i,HUMAN);
+  if(checkEnd()) return;
+  setStatus('電腦思考中','think'); lockAll(true);
+  timer=setTimeout(cpuMove,450+Math.random()*350);
+}
+function cpuMove(){
+  place(bestMove(board),CPU);
+  if(checkEnd()) return;
+  lockAll(false); setStatus('輪到你了（X）');
+}
+function checkEnd(){
+  const w=winner(board);
+  if(w){
+    over=true; lockAll(true);
+    cells.forEach((c,i)=>c.classList.add(w.line.includes(i)?'win':'dim'));
+    const pt=i=>[(i%3)*100+50,Math.floor(i/3)*100+50];
+    const [x1,y1]=pt(w.line[0]), [x2,y2]=pt(w.line[2]);
+    const col = w.p===HUMAN ? 'var(--x)' : 'var(--lose)';
+    winSvg.innerHTML=`<line pathLength="1" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}"/>`;
+    if(w.p===HUMAN){score.w++; setStatus('你贏了！');}
+    else {score.l++; setStatus('電腦獲勝，再試一次吧');}
+  } else if(board.every(Boolean)){
+    over=true; score.d++; setStatus('平手！');
+    cells.forEach(c=>c.classList.add('dim'));
+  } else return false;
+  $('sw').textContent=score.w; $('sd').textContent=score.d; $('sl').textContent=score.l;
+  return true;
+}
+$('reset').onclick=newGame;
+newGame();
+</script>
+</body>
+</html>
