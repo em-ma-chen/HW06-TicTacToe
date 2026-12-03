@@ -63,7 +63,7 @@ button.reset:hover{transform:scale(1.05)} button.reset:focus-visible{outline:3px
 <body>
 <main>
   <h1>1142913 HW06 井字棋</h1>
-  <p class="sub">你執 X、電腦執 O，每局先猜拳，贏的先下。</p>
+  <p class="sub">每局先猜拳，你一定會贏，所以你先手、電腦後手。電腦不會輸。</p>
   <div class="score">
     <div class="you">你 (X)<b id="sw">0</b></div>
     <div>平手<b id="sd">0</b></div>
@@ -74,7 +74,7 @@ button.reset:hover{transform:scale(1.05)} button.reset:focus-visible{outline:3px
     <div class="grid" id="grid"></div>
     <svg id="winline" viewBox="0 0 300 300"></svg>
     <div id="rps">
-      <p id="rpsMsg">猜拳決定先手，贏的執 X 先下</p>
+      <p id="rpsMsg">猜拳決定先手，贏的人先下</p>
       <div class="versus" id="versus"></div>
       <div class="picks" id="picks"></div>
     </div>
@@ -136,7 +136,7 @@ function place(i,p){
 function setStatus(t,cls=''){statusEl.textContent=t; statusEl.className=cls;}
 
 let timer;
-const RPS=[{e:'✊',n:'石頭'},{e:'✌️',n:'剪刀'},{e:'✋',n:'布'}];
+const RPS=[{e:'✊',n:'石頭'},{e:'✌️',n:'剪刀'},{e:'✋',n:'布'}]; // 0石頭 1剪刀 2布，前者勝下一個
 const rps=$('rps'), picks=$('picks'), versus=$('versus'), rpsMsg=$('rpsMsg');
 RPS.forEach((r,i)=>{
   const b=document.createElement('button');
@@ -144,30 +144,21 @@ RPS.forEach((r,i)=>{
   picks.appendChild(b);
 });
 function rpsPlay(me){
-  const cpu=Math.floor(Math.random()*3);
-  const res=(cpu-me+3)%3; // 0 平手, 1 你贏(石頭>剪刀>布>石頭), 2 電腦贏
-  const win = res===1;
+  const cpu=(me+1)%3; // 電腦永遠出會輸給玩家的那一個
   [...picks.children].forEach(b=>b.disabled=true);
   versus.innerHTML=`<span>${RPS[me].e}</span><small>vs</small><span>${RPS[cpu].e}</span>`;
-  if(res===0){
-    rpsMsg.textContent='平手，再猜一次！';
-    timer=setTimeout(()=>{versus.innerHTML=''; rpsMsg.textContent='再猜一次，贏的人先下'; [...picks.children].forEach(b=>b.disabled=false);},1200);
-    return;
-  }
-  rpsMsg.textContent = win ? '你贏了，你先下（X）！' : '電腦贏了，電腦先下（O）';
-  timer=setTimeout(()=>startPlay(win),1400);
+  rpsMsg.textContent='你贏了，你先下（X）！';
+  timer=setTimeout(startPlay,1300);
 }
-function startPlay(first){
-  rps.hidden=true; humanFirst=first;
-  lockAll(false);
-  if(first) setStatus('輪到你了（X）');
-  else { setStatus('電腦思考中','think'); lockAll(true); timer=setTimeout(cpuMove,600); }
+function startPlay(){
+  rps.hidden=true; lockAll(false);
+  setStatus('輪到你了（X，先手）');
 }
 function newGame(){
   clearTimeout(timer);
   board=Array(9).fill(null); over=false; winSvg.innerHTML='';
   cells.forEach(c=>{c.innerHTML=''; c.disabled=true; c.className='cell';});
-  versus.innerHTML=''; rpsMsg.textContent='猜拳決定先手，贏的先下';
+  versus.innerHTML=''; rpsMsg.textContent='猜拳決定先手，贏的人先下';
   [...picks.children].forEach(b=>b.disabled=false);
   rps.hidden=false; setStatus('');
 }
@@ -197,7 +188,7 @@ function checkEnd(){
     if(w.p===HUMAN){score.w++; setStatus('你贏了！');}
     else {score.l++; setStatus('電腦獲勝，再試一次吧');}
   } else if(board.every(Boolean)){
-    over=true; score.d++; setStatus('平手！');
+    over=true; score.d++; setStatus('平手！電腦是不會輸的');
     cells.forEach(c=>c.classList.add('dim'));
   } else return false;
   $('sw').textContent=score.w; $('sd').textContent=score.d; $('sl').textContent=score.l;
